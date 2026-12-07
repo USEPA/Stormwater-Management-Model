@@ -167,6 +167,7 @@ static void   getEvapRates(double surfaceVol, double paveVol,
 static void   updateWaterBalance(TLidUnit *lidUnit, double inflow,
                                  double evap, double infil, double surfFlow,
                                  double drainFlow, double storage);
+static double getStoredVolume(void);
 
 static int    modpuls_solve(int n, double* x, double* xOld, double* xPrev,
                             double* xMin, double* xMax, double* xTol,
@@ -377,7 +378,7 @@ void lidproc_saveResults(TLidUnit* lidUnit, double ucfRainfall, double ucfRainDe
 
     //... find total evap. rate and stored volume
     totalEvap = SurfaceEvap + PaveEvap + SoilEvap + StorageEvap; 
-    totalVolume = SurfaceVolume + PaveVolume + SoilVolume + StorageVolume;
+    totalVolume = getStoredVolume();
 
     //... update mass balance totals
     updateWaterBalance(theLidUnit, SurfaceInflow, totalEvap, StorageExfil,
@@ -1537,6 +1538,53 @@ void updateWaterBalance(TLidUnit *lidUnit, double inflow, double evap,
     lidUnit->waterBalance.surfFlow += surfFlow * Tstep;
     lidUnit->waterBalance.drainFlow += drainFlow * Tstep;
     lidUnit->waterBalance.finalVol = storage;
+}
+
+//=============================================================================
+
+double getStoredVolume()
+//
+//  Purpose: finds the volume of water stored in the current LID unit
+//           at the end of the time step.
+//  Input:   none
+//  Output:  returns stored volume per unit of LID area (ft)
+//
+//  Note:    except for the vegetative swale, the layer volumes found in the
+//           flux rate functions are based on moisture levels at the start
+//           of the time step, so the same volumes are computed here from
+//           the unit's updated levels.
+//
+{
+    double surfaceVolume = theLidUnit->surfaceDepth *
+                           theLidProc->surface.voidFrac;
+    double soilVolume    = theLidUnit->soilMoisture *
+                           theLidProc->soil.thickness;
+    double storageVolume = theLidUnit->storageDepth *
+                           theLidProc->storage.voidFrac;
+
+    switch (theLidProc->lidType)
+    {
+    case ROOF_DISCON:
+        return theLidUnit->surfaceDepth;
+
+    case RAIN_BARREL:
+        return theLidUnit->storageDepth;
+
+    case INFIL_TRENCH:
+        return surfaceVolume + storageVolume;
+
+    case POROUS_PAVEMENT:
+        return surfaceVolume + soilVolume + storageVolume +
+               theLidUnit->paveDepth * theLidProc->pavement.voidFrac *
+               (1.0 - theLidProc->pavement.impervFrac);
+
+    case VEG_SWALE:
+        //... swale volume is based on its last iterated level
+        return SurfaceVolume;
+
+    default:   // BIO_CELL, RAIN_GARDEN & GREEN_ROOF
+        return surfaceVolume + soilVolume + storageVolume;
+    }
 }
 
 //=============================================================================
