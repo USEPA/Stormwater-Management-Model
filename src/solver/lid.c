@@ -1856,8 +1856,9 @@ void evalLidUnit(int j, TLidUnit* lidUnit, double lidArea, double lidInflow,
     }
  
     //... update system flow balance if drain flow goes to a
-    //    conveyance system node
-    if ( lidUnit->drainNode >= 0 )
+    //    conveyance system node or leaves the system through its
+    //    own subcatchment (same test as in lid_addDrainLoads)
+    if ( lidUnit->drainNode >= 0 || lidUnit->drainSubcatch == j )
     {
         massbal_updateRunoffTotals(RUNOFF_DRAINS, lidDrain * tStep);
     }
